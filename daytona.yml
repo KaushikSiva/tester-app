@@ -1,0 +1,21 @@
+name: daytona-repo-tools
+description: Dev environment for Daytona repo review/run/test UI
+
+tasks:
+  - name: setup-python
+    init: |
+      python -m venv venv
+      . venv/bin/activate && pip install --upgrade pip
+      . venv/bin/activate && pip install -r requirements.txt || true
+    command: |
+      echo "Environment ready. Activate with: source venv/bin/activate"
+
+  - name: ui-server
+    command: |
+      . venv/bin/activate && PYTHONPATH=src uvicorn daytona_ui.api:app --host 0.0.0.0 --port 8001
+
+variables:
+  PYTHONUNBUFFERED: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  HOST: "0.0.0.0"
+  PORT: "8001"

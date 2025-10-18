@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Daytona Repo UI</title>
+    <style>
+      body { font-family: -apple-system, system-ui, Segoe UI, Roboto, sans-serif; margin: 0; padding: 0; background: #0b0d10; color: #e7eaf0; }
+      header { background: #12161b; padding: 12px 16px; border-bottom: 1px solid #1f2530; }
+      h1 { font-size: 18px; margin: 0; }
+      main { padding: 16px; display: grid; gap: 16px; }
+      .card { background: #11151a; border: 1px solid #1f2530; border-radius: 8px; padding: 16px; }
+      .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+      label { display: block; font-size: 12px; color: #9fb0c3; margin-bottom: 6px; }
+      input, textarea, select { width: 100%; padding: 8px; border-radius: 6px; border: 1px solid #273140; background: #0b0f14; color: #e7eaf0; }
+      button { background: #2b5cff; border: 0; padding: 8px 12px; border-radius: 6px; color: white; cursor: pointer; }
+      button.secondary { background: #334155; }
+      pre { background: #0b0f14; border: 1px solid #273140; border-radius: 8px; padding: 12px; max-height: 420px; overflow: auto; }
+      .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+      .muted { color: #9fb0c3; font-size: 12px; }
+    </style>
+  </head>
+  <body>
+    <header><h1>Daytona Repo UI</h1></header>
+    <main>
+      <section class="card">
+        <div class="row">
+          <div>
+            <label>GitHub URL (repo or file URL)</label>
+            <input id="url" placeholder="https://github.com/owner/repo or https://github.com/owner/repo/blob/branch/path.py" />
+          </div>
+          <div>
+            <label>Branch (optional)</label>
+            <input id="branch" placeholder="main" />
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label>Daytona API Key (optional; else server env)</label>
+            <input id="apiKey" placeholder="DAYTONA_API_KEY" />
+          </div>
+          <div>
+            <label>Target (optional)</label>
+            <input id="target" placeholder="egress-enabled" />
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label>API URL (optional)</label>
+            <input id="apiUrl" placeholder="https://app.daytona.io/api" />
+          </div>
+          <div class="muted" style="display:flex;align-items:flex-end;">Leave blank to use server env vars</div>
+        </div>
+      </section>
+
+      <section class="grid-3">
+        <div class="card">
+          <h3>Run</h3>
+          <label>Command</label>
+          <input id="cmd" value="python -V" />
+          <button onclick="doRun()">Run in Sandbox</button>
+        </div>
+        <div class="card">
+          <h3>Test</h3>
+          <div>
+            <label>Path (relative in repo)</label>
+            <input id="testPath" placeholder="solutions/python3/198.py" />
+          </div>
+          <div class="row">
+            <div>
+              <label>Class Name</label>
+              <input id="className" value="Solution" />
+            </div>
+            <div>
+              <label>Function</label>
+              <input id="funcName" value="rob" />
+            </div>
+          </div>
+          <div>
+            <label>Cases JSON (optional)</label>
+            <textarea id="cases" rows="4" placeholder='[{"nums":[1,2,3,1],"expected":4}]'></textarea>
+          </div>
+          <button onclick="doTest()">Run Tests</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h3>Result</h3>
+        <pre id="out"></pre>
+      </section>
+
+      <section class="card">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <h3 style="margin:0;">Test Code</h3>
+          <div>
+            <button class="secondary" id="copyBtn" onclick="copyCode()" title="Copy test code">Copy</button>
+            <button class="secondary" id="downloadBtn" onclick="downloadCode()" title="Download test code">Download</button>
+          </div>
+        </div>
+        <p class="muted">Rendered as actual source for readability when a test run returns <code>test_code</code>.</p>
+        <pre id="code" style="white-space: pre; overflow: auto;"></pre>
+      </section>
+    </main>
+
+    <script>
+      const $ = (id) => document.getElementById(id);
+      async function post(path, body) {
+        const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        if (!res.ok) {
+          const t = await res.text();
+          throw new Error(`HTTP ${res.status}: ${t}`);
+        }
+        return res.json();
+      }
+      function basePayload() {
+        return {
+          url: $("url").value.trim(),
+          branch: $("branch").value.trim() || null,
+          api_key: $("apiKey").value.trim() || null,
+          target: $("target").value.trim() || null,
+          api_url: $("apiUrl").value.trim() || null,
+        };
+      }
+      function show(data) {
+        // Show JSON response
+        $("out").textContent = JSON.stringify(data, null, 2);
+        // Show decoded test code if present
+        const code = (data && data.test_code) ? String(data.test_code) : "";
+        $("code").textContent = code;
+      }
+
+      function copyCode() {
+        const code = $("code").textContent || "";
+        if (!code) { show({ error: 'No test_code available. Run a Test first.' }); return; }
+        navigator.clipboard.writeText(code).then(() => {
+          const btn = $("copyBtn");
+          const old = btn.textContent; btn.textContent = 'Copied!';
+          setTimeout(() => { btn.textContent = old; }, 1200);
+        }).catch(() => show({ error: 'Copy failed' }));
+      }
+
+      function downloadCode() {
+        const code = $("code").textContent || "";
+        if (!code) { show({ error: 'No test_code available. Run a Test first.' }); return; }
+        const blob = new Blob([code], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'test_code.py';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      }
+
+      // Review action removed
+      async function doRun() {
+        const body = { ...basePayload(), cmd: $("cmd").value };
+        try { show(await post('/api/run', body)); } catch (e) { show({ error: e.message }); }
+      }
+      async function doTest() {
+        let cases = $("cases").value.trim();
+        try { cases = cases ? JSON.parse(cases) : null; } catch { return show({ error: 'Invalid cases JSON' }); }
+        const body = { ...basePayload(), path: $("testPath").value, class_name: $("className").value, func_name: $("funcName").value, cases };
+        try { show(await post('/api/test', body)); } catch (e) { show({ error: e.message }); }
+      }
+    </script>
+  </body>
+  </html>
